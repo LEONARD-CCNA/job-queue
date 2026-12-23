@@ -1,0 +1,30 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -q . && pip install -q pytest ruff mypy
+      - run: ruff check . && ruff format --check .
+      - run: mypy
+      - run: pytest
+      - name: Run the example for real
+        run: |
+          cd examples
+          python shop.py
+          timeout 120 jobq worker shop --until-empty
+          jobq counts
+          test "$(jobq list --state dead --limit 100 | grep -c 'huge.tiff')" = 1
+          test "$(jobq list --state done --limit 100 | wc -l)" -ge 18

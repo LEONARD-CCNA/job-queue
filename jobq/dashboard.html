@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>jobq</title>
+<link rel="icon" href="data:,">
+<style>
+:root { color-scheme: light dark; --page: #f7f7f8; --card: #fff; --ink: #1c1d21; --quiet: #63666f; --line: #e3e4e8; --edge: #b4b7c0; --main: #4b35b8; --bad: #b22c2d; --good: #006c10; }
+@media (prefers-color-scheme: dark) { :root { --page: #101114; --card: #1a1b20; --ink: #ececf0; --quiet: #a0a3ad; --line: #2e3037; --edge: #575a65; --main: #7a66e0; --bad: #ef8f8f; --good: #53c556; } }
+* { box-sizing: border-box; } body { margin: 0 auto; max-width: 68rem; padding: 1.2rem 1rem 3rem; font: 15px/1.5 system-ui, sans-serif; background: var(--page); color: var(--ink); }
+header { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; } h1 { font-size: 1.3rem; margin: 0; } .quiet { color: var(--quiet); font-size: .9rem; }
+nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .7rem; margin: 1.1rem 0; } nav button { text-align: left; padding: .7rem .9rem; border-radius: 12px; } nav strong { display: block; font-size: 1.6rem; line-height: 1.2; }
+button { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--edge); border-radius: 8px; padding: .15rem .6rem; cursor: pointer; } nav button { border-color: var(--line); } nav button[aria-pressed=true] { border-color: var(--main); box-shadow: inset 0 0 0 1px var(--main); } :focus-visible { outline: 3px solid var(--main); outline-offset: 1px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: .4rem 1rem; overflow-x: auto; } table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: .5rem .8rem .5rem 0; border-top: 1px solid var(--line); vertical-align: top; } thead th { border: 0; color: var(--quiet); font-weight: 500; font-size: .88rem; } td { white-space: nowrap; } td.wide { white-space: normal; overflow-wrap: anywhere; min-width: 14rem; }
+code, pre { font: .88em ui-monospace, monospace; } pre { white-space: pre-wrap; margin: .4rem 0; max-height: 18rem; overflow: auto; } summary { cursor: pointer; color: var(--bad); } .dead { color: var(--bad); font-weight: 600; } .done { color: var(--good); }
+</style>
+</head>
+<body>
+<header><h1>jobq</h1><span class="quiet">{{path}} <span id="line"></span></span></header>
+<nav id="counts"></nav>
+<div class="card"><table><thead><tr><th>Job</th><th>What</th><th>State</th><th>Tries</th><th>When</th><th></th></tr></thead><tbody id="jobs"></tbody></table></div>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
+let state = '', open = new Set();
+async function draw() {
+  try {
+    const { counts, jobs } = await (await fetch('/jobs?state=' + state)).json();
+    $('line').textContent = '';
+    $('counts').replaceChildren(...Object.entries(counts).map(([s, n]) => {
+      const b = el('button', { onclick: () => { state = state === s ? '' : s; draw(); } }, el('strong', {}, n.toLocaleString('en')), s);
+      b.setAttribute('aria-pressed', String(s === state));
+      return b;
+    }));
+    $('jobs').replaceChildren(...jobs.map(j => {
+      const what = el('td', { className: 'wide' }, el('code', {}, `${j.task}(${j.args})`));
+      if (j.error) {
+        const d = el('details', { open: open.has(j.id), ontoggle: e => e.target.open ? open.add(j.id) : open.delete(j.id) }, el('summary', {}, j.error.trim().split('\n').at(-1).slice(0, 160)), el('pre', {}, j.error));
+        what.append(d);
+      } else if (j.result) what.append(el('div', { className: 'quiet' }, 'gave ', el('code', {}, j.result)));
+      const act = j.state === 'dead' || j.state === 'cancelled' ? 'retry' : j.state === 'waiting' || j.state === 'running' ? 'cancel' : '';
+      return el('tr', {}, el('td', {}, String(j.id)), what, el('td', { className: j.state }, j.state), el('td', {}, String(j.tries)), el('td', {}, j.when, j.took === null ? '' : el('div', { className: 'quiet' }, `${j.took} s`)),
+        el('td', {}, act ? el('button', { onclick: async () => { await fetch(`/${act}/${j.id}`, { method: 'POST', headers: { 'X-Jobq': '1' } }); draw(); } }, act === 'retry' ? 'Try again' : 'Cancel') : ''));
+    }));
+    if (!jobs.length) $('jobs').append(el('tr', {}, el('td', { colSpan: 6, className: 'quiet' }, 'No jobs here.')));
+  } catch { $('line').textContent = '(not answering)'; }
+}
+draw();
+setInterval(() => { if (!document.hidden && !document.activeElement?.closest('tbody')) draw(); }, 2000);
+</script>
+</body>
+</html>

@@ -1,0 +1,36 @@
+name: screenshots
+
+# Started by hand. Runs the program, photographs it in Chrome, and prints the pictures as text in the log.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          mkdir shots
+          pip install -q . ; cd examples; export TZ=Africa/Nairobi; python shop.py; (jobq worker shop > /dev/null 2>&1 &); sleep 26
+          python -c "
+          from shop import *
+          for n in range(30, 60): send_receipt.send(n, f'customer{n}@example.com')
+          shrink_picture.send('huge.tiff')"
+          (jobq dashboard &) ; sleep 2; cd ..; npm i --no-save --no-package-lock playwright-core > /dev/null
+          cat > shot.mjs <<'J'
+          import { chromium } from 'playwright-core';
+          const b = await chromium.launch({ timeout: 20000, channel: 'chrome' });
+          const errors = []; const p = await b.newPage({ viewport: { width: 1000, height: 640 } }); p.setDefaultTimeout(8000);
+          p.on('pageerror', e => errors.push(e)); p.on('console', m => m.type() === 'error' && errors.push(m.text()));
+          await p.goto('http://localhost:8300'); await p.waitForSelector('tbody tr'); await p.screenshot({ path: 'shots/dashboard.png' });
+          await p.click('nav >> text=dead'); await p.waitForSelector('text=Try again'); await p.waitForTimeout(400); await p.click('summary'); await p.screenshot({ path: 'shots/dead.png' });
+          await p.locator('text=Try again').first().click(); await p.waitForTimeout(500);
+          await b.close(); if (errors.length) { console.log(errors); process.exit(1); }
+          J
+          node shot.mjs
+      - if: always()
+        run: for f in shots/*.png; do echo "@@FILE $(basename $f)"; base64 -w 3000 $f | sed 's/^/@@B /'; echo "@@END"; done

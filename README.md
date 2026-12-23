@@ -30,7 +30,7 @@ $ jobq worker shop
 21:14:06 job 23 (shrink_picture) try 1 of 2: took longer than 3 seconds; again in 4 s
 ```
 
-![The dashboard, showing jobs that failed for good](docs/dashboard.png)
+![The dashboard, with a list of waiting jobs](docs/dashboard.png)
 
 ## Try it
 
